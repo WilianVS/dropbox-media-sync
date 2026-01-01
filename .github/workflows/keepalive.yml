@@ -1,0 +1,25 @@
+name: keepalive
+
+on:
+  schedule:
+    - cron: "0 0 1 * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: bump
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          TS="$(date -u +%Y-%m-%dT00:00:00Z)"
+          GIT_AUTHOR_DATE="$TS" GIT_COMMITTER_DATE="$TS" git commit --allow-empty -m "chore"
+          git push origin HEAD:main
