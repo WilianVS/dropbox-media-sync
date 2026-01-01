@@ -1,0 +1,61 @@
+name: sync
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "dry_run"
+        required: false
+        default: "true"
+
+concurrency:
+  group: dropbox-media-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  organize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: deps
+        run: |
+          python -m pip install --quiet -r requirements.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+
+      - name: auth
+        env:
+          RCLONE_CONF_DATA: ${{ secrets.RCLONE_CONF }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$RCLONE_CONF_DATA" > "$RUNNER_TEMP/rclone.conf"
+          chmod 600 "$RUNNER_TEMP/rclone.conf"
+          rclone about dropbox: --config "$RUNNER_TEMP/rclone.conf" >/dev/null 2>&1 || { echo "auth failed"; exit 1; }
+
+      - name: run
+        env:
+          RCLONE_CONF_PATH: ${{ runner.temp }}/rclone.conf
+          DROPBOX_ROOT_NAMESPACE_ID: ${{ secrets.DROPBOX_ROOT_NAMESPACE_ID }}
+          DROPBOX_CAMERA_PATH: ${{ secrets.DROPBOX_CAMERA_PATH }}
+          DROPBOX_EXTRA_SOURCES: ${{ secrets.DROPBOX_EXTRA_SOURCES }}
+          TIMEZONE_OFFSET: ${{ secrets.TIMEZONE_OFFSET }}
+          DESKTOP_KEYWORDS: ${{ secrets.DESKTOP_KEYWORDS }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          MAX_FILES_PER_RUN: "250"
+        run: python organize_camera_uploads.py 2>/dev/null
+
+      - name: cleanup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rclone.conf"
